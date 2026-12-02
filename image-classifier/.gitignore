@@ -1,0 +1,3 @@
+image-classifier/venv/
+__pycache__/
+*.pyc

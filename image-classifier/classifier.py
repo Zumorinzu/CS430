@@ -32,6 +32,8 @@ class ImageClassifier:
         self.input_name = self.session.get_inputs()[0].name
         with open(labels_path, encoding="utf-8") as f:
             self.labels = [line.strip() for line in f if line.strip()]
+        self.name = "MobileNetV2 (ImageNet)"
+        self.num_labels = len(self.labels)
 
     @staticmethod
     def preprocess(image):

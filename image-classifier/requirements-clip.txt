@@ -1,0 +1,6 @@
+# Extra packages for the CLIP (50,000 labels) backend. Install after requirements.txt.
+# Tip: for a smaller CPU-only PyTorch, first run:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+torch
+transformers
+nltk

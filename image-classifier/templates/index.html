@@ -43,7 +43,7 @@
 <body>
 <header>
   <h1>Image Classifier</h1>
-  <p>Upload a photo and a pretrained AI model (MobileNetV2) tells you what it sees. Every result is saved.</p>
+  <p id="subtitle">Upload a photo and a pretrained AI model tells you what it sees. Every result is saved.</p>
 </header>
 <main>
   <div class="banner" id="banner"></div>
@@ -66,6 +66,7 @@
       <div>
         <div class="top" id="topLabel"></div>
         <div id="preds"></div>
+        <p class="empty" id="modelNote"></p>
       </div>
     </div>
   </section>
@@ -87,6 +88,7 @@ function showResult(p) {
   $("resultCard").style.display = "block";
   $("resultImg").src = p.image_url;
   $("topLabel").textContent = `${p.top_label} (${pct(p.top_confidence)})`;
+  $("modelNote").textContent = p.model && p.model !== "unknown" ? "Model: " + p.model : "";
   $("preds").innerHTML = p.results.map(r => `
     <div class="pred">
       <div class="row"><span>${esc(r.label)}</span><span>${pct(r.confidence)}</span></div>
@@ -164,6 +166,8 @@ $("form").addEventListener("submit", async e => {
   if (!s.model_ready) {
     $("banner").style.display = "block";
     $("banner").textContent = s.message;
+  } else {
+    $("subtitle").textContent = `Upload a photo and the ${s.model_name} model chooses from ${s.num_labels.toLocaleString()} categories. Every result is saved.`;
   }
   loadHistory();
 })();
