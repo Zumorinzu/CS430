@@ -1,0 +1,23 @@
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Virtual environments
+venv/
+.venv/
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# User uploads
+uploads/*
+
+# Generated model/cache files
+models/*.npy
+models/clip_cache_meta.json
+models/clip_candidates.json
+models/clip_merges.json

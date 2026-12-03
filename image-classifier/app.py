@@ -9,6 +9,7 @@ from flask import Flask, g, jsonify, render_template, request, send_from_directo
 from PIL import Image, UnidentifiedImageError
 
 from classifier import ImageClassifier, ModelNotReady
+from clip_classifier import ClipClassifier, clip_assets_present, describe_backend
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
@@ -23,12 +24,20 @@ _classifier = None
 _model_error = None
 
 
+def build_classifier():
+    """CLASSIFIER_BACKEND = clip | mobilenet | auto (default: CLIP if it has been set up, else MobileNet)."""
+    backend = os.environ.get("CLASSIFIER_BACKEND", "auto").lower()
+    if backend == "clip" or (backend == "auto" and clip_assets_present()):
+        return ClipClassifier()
+    return ImageClassifier()
+
+
 def get_classifier():
     """Load the model lazily so the site still opens if it hasn't been downloaded yet."""
     global _classifier, _model_error
     if _classifier is None:
         try:
-            _classifier = ImageClassifier()
+            _classifier = build_classifier()
             _model_error = None
         except ModelNotReady as e:
             _model_error = str(e)
@@ -61,9 +70,14 @@ def init_db():
                    top_label TEXT NOT NULL,
                    top_confidence REAL NOT NULL,
                    results_json TEXT NOT NULL,      -- top-5 predictions as JSON
-                   created_at TEXT NOT NULL
+                   created_at TEXT NOT NULL,
+                   model TEXT NOT NULL DEFAULT 'unknown'  -- which AI model made the prediction
                )"""
         )
+        # upgrade databases created before the model column existed
+        cols = [r[1] for r in db.execute("PRAGMA table_info(predictions)")]
+        if "model" not in cols:
+            db.execute("ALTER TABLE predictions ADD COLUMN model TEXT NOT NULL DEFAULT 'unknown'")
 
 
 def row_to_dict(row):
@@ -75,6 +89,7 @@ def row_to_dict(row):
         "top_confidence": row["top_confidence"],
         "results": json.loads(row["results_json"]),
         "created_at": row["created_at"],
+        "model": row["model"],
     }
 
 
@@ -92,8 +107,8 @@ def uploaded_file(name):
 @app.route("/api/status")
 def status():
     try:
-        get_classifier()
-        return jsonify({"model_ready": True})
+        clf = get_classifier()
+        return jsonify({"model_ready": True, "model_name": clf.name, "num_labels": clf.num_labels})
     except ModelNotReady as e:
         return jsonify({"model_ready": False, "message": str(e)})
 
@@ -114,7 +129,8 @@ def classify():
         return jsonify({"error": "That file could not be read as an image."}), 400
 
     try:
-        results = get_classifier().predict(image, top_k=5)
+        clf = get_classifier()
+        results = clf.predict(image, top_k=5)
     except ModelNotReady as e:
         return jsonify({"error": str(e)}), 503
 
@@ -124,8 +140,8 @@ def classify():
 
     db = get_db()
     cur = db.execute(
-        "INSERT INTO predictions (filename, original_name, top_label, top_confidence, results_json, created_at)"
-        " VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO predictions (filename, original_name, top_label, top_confidence, results_json, created_at, model)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?)",
         (
             saved_name,
             os.path.basename(file.filename),
@@ -133,6 +149,7 @@ def classify():
             results[0]["confidence"],
             json.dumps(results),
             datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            getattr(clf, "name", "unknown"),
         ),
     )
     db.commit()
@@ -169,4 +186,5 @@ def too_large(_e):
 init_db()
 
 if __name__ == "__main__":
+    print(f"\n>>> Model backend: {describe_backend()}\n>>> Project folder: {BASE_DIR}\n")
     app.run(debug=True, port=5000)

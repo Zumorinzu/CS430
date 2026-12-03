@@ -14,49 +14,29 @@ Ideas of real moments to write about (use only the ones that truly happened to y
 
 ---
 
-## [Student A name]
+## [Brian Williams]
 
 ### Interaction 1
-- **What I wanted:**
-- **What I asked:**
-- **What happened:**
-- **What I did next:**
+- **What I wanted: I wanted it to make a sample project of an image classifier to use as a starting point**
+- **What I asked: I gave it all of the project requirements and guidelines, along with what project I wanted it to do**
+- **What happened: It generated an image classifier and UI using a host with 1,000 categories, a script to perform the training, and a script to setup everything**
+- **What I did next: Next I focused on making more categories so it could identify more images**
 
 ### Interaction 2
-- **What I wanted:**
-- **What I asked:**
-- **What happened:**
-- **What I did next:**
+- **What I wanted: I wanted to add 49,000 more categories so that the image classifier can work for more niche objects**
+- **What I asked: I asked it if it could rewrite the program and use CLIP to get the 50,000 categories and to retrain everything**
+- **What happened: It was able to rewrite the project and create a new setup script to run to train the categories(it takes a few minutes)**
+- **What I did next: After that I worked on increasing the accuracy by reducing the duplicate categories**
 
 ### Interaction 3
-- **What I wanted:**
-- **What I asked:**
-- **What happened:**
-- **What I did next:**
-
----
-
-## [Student B name]
-
-### Interaction 1
-- **What I wanted:**
-- **What I asked:**
-- **What happened:**
-- **What I did next:**
-
-### Interaction 2
-- **What I wanted:**
-- **What I asked:**
-- **What happened:**
-- **What I did next:**
-
-### Interaction 3
-- **What I wanted:**
-- **What I asked:**
-- **What happened:**
-- **What I did next:**
+- **What I wanted: I wanted to reduce the duplicate categories and increase the accuracy percentage for the guesses(originally it would be extremely low even for correct guesses)**
+- **What I asked: "When I classify images, the percentages are extremely low even for correct guesses. Can you reduce the number of categories such that the duplicates and overlapping categories are removed(ie. earlobe, ear lobe, ecxternal ear, and outer ear are all just ear)"**
+- **What happened: It removed a large amount of the duplicated labels, and merged labels that were really similar**
+- **What I did next: After it updated, I reran the code where it merged around 30,000 categories into around 17,000, and reran the app for more testing**
 
 ---
 
 ## Team problem and how we solved it
 (Required: describe one problem the team encountered and how you worked through it.)
+
+One problem that I ran into both before and after adding the 49,000 labels was the accuracy. Initially, the accuracy values were really high(50% and higher) for the 1,000 labels regardless of if the answer was wrong or not, whereas the accuracy of the 50,000 categories would always be super low even for correct guesses. To somewhat solve this issue, I had the model reduce the number of redundant categories(ie. earlobe, ear lobe, inner ear, outer ear) and have them all connect to one more general category. This allowed for the accuracy to increase, and made the top 5 guesses less ambiguous.
