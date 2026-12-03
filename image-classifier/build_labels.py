@@ -1,14 +1,17 @@
-"""Build a list of ~50,000 concrete-object labels from WordNet (open-source English lexical database).
+"""Build the candidate label list (up to ~50,000 concrete-object names) from WordNet.
 
-Used by setup_clip.py. Needs `pip install nltk` and downloads WordNet data the first time.
+Used by setup_clip.py. Needs `pip install nltk wordfreq`; WordNet data is downloaded the first time.
 
 How the list is chosen
 - Start from everything under WordNet's "physical_entity" (things you can photograph).
 - Remove people (we don't want an app guessing what a person is).
 - Drop scientific-name entries such as "genus Canis" or "Canis familiaris".
-- Rank concepts by how often their words appear in WordNet's tagged text, so common things come first.
-- Use each concept's main name first, then its synonyms, until the limit is reached.
+- ONE label per concept (WordNet "synset"): synonyms like "outer ear" / "external ear" are the same concept,
+  so only the most common word is kept.
+- Drop spelling variants of a word that is already in the list ("ear lobe" vs "earlobe").
+- Rank concepts by how common their words are (wordfreq), most common first.
 - If the same word means different things (e.g. "bass"), add a hint: "bass (percussion instrument)".
+setup_clip.py then merges labels that CLIP itself cannot tell apart (see merge_labels.py).
 """
 import json
 import os
@@ -17,7 +20,7 @@ import sys
 from collections import Counter
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-LABELS_PATH = os.path.join(BASE_DIR, "models", "clip_labels.json")
+CANDIDATES_PATH = os.path.join(BASE_DIR, "models", "clip_candidates.json")
 
 TAXON_PREFIXES = (
     "genus_", "family_", "order_", "class_", "phylum_", "division_", "kingdom_",
@@ -46,16 +49,25 @@ def _clean_names(synset):
     return out
 
 
-def select_labels(synsets, limit=50000):
+def _spelling_key(text):
+    """'Ear lobe', 'ear-lobe' and 'earlobe' all map to 'earlobe'."""
+    return re.sub(r"[\s\-']", "", text.lower())
+
+
+def select_labels(synsets, limit=50000, synonyms=False, name_score=None):
     """Pick up to `limit` labels from an ordered list of synsets (most important first).
 
     Works with any objects that have .lemma_names() and .hypernyms(), which makes it easy to test.
+    synonyms=False (default) keeps one label per synset. name_score(text) -> number picks the most
+    common name of a synset; without it the first WordNet name is used.
     """
     primary, secondary = [], []
     for syn in synsets:
         names = _clean_names(syn)
         if not names:
             continue
+        if name_score:
+            names = sorted(names, key=lambda n: -name_score(n))  # stable: ties keep WordNet order
         hint = None
         for hyper in syn.hypernyms():
             hyper_names = _clean_names(hyper)
@@ -63,11 +75,17 @@ def select_labels(synsets, limit=50000):
                 hint = hyper_names[0]
                 break
         primary.append((names[0], hint))
-        secondary.extend((n, hint) for n in names[1:])
+        if synonyms:
+            secondary.extend((n, hint) for n in names[1:])
 
-    ordered = primary + secondary
+    # drop spelling variants of a word that is already kept (same word, different spacing)
+    first_spelling, ordered = {}, []
+    for text, hint in primary + secondary:
+        if first_spelling.setdefault(_spelling_key(text), text.lower()) != text.lower():
+            continue
+        ordered.append((text, hint))
+
     counts = Counter(text.lower() for text, _ in ordered)
-
     labels, used = [], set()
     for text, hint in ordered:
         label = f"{text} ({hint})" if counts[text.lower()] > 1 and hint else text
@@ -88,6 +106,16 @@ def build(limit=50000):
     except ImportError:
         sys.exit("This step needs NLTK. Run: pip install -r requirements-clip.txt")
 
+    try:
+        from wordfreq import zipf_frequency
+
+        def freq(text):
+            return zipf_frequency(text, "en")
+    except ImportError:
+        freq = None
+        print("Note: 'wordfreq' is not installed, so common words are ranked less accurately.\n"
+              "      Run: pip install wordfreq   (it is listed in requirements-clip.txt)")
+
     nltk.download("wordnet", quiet=True)
     try:
         wn.ensure_loaded()
@@ -103,17 +131,17 @@ def build(limit=50000):
     print(f"WordNet concepts under physical_entity (without people): {len(candidates):,}")
 
     def importance(syn):
-        return (-sum(lem.count() for lem in syn.lemmas()), syn.name())
+        names = _clean_names(syn)
+        z = max((freq(n) for n in names), default=0.0) if freq else 0.0
+        return (-z, -sum(lem.count() for lem in syn.lemmas()), syn.name())
 
     candidates.sort(key=importance)
-    labels = select_labels(candidates, limit)
+    labels = select_labels(candidates, limit, synonyms=False, name_score=freq)
 
-    os.makedirs(os.path.dirname(LABELS_PATH), exist_ok=True)
-    with open(LABELS_PATH, "w", encoding="utf-8") as f:
+    os.makedirs(os.path.dirname(CANDIDATES_PATH), exist_ok=True)
+    with open(CANDIDATES_PATH, "w", encoding="utf-8") as f:
         json.dump(labels, f, ensure_ascii=False)
-    print(f"Saved {len(labels):,} labels to {LABELS_PATH}")
-    if len(labels) < limit:
-        print(f"Note: only {len(labels):,} usable labels were available (asked for {limit:,}).")
+    print(f"Candidate labels (one per concept): {len(labels):,}")
     return labels
 
 
